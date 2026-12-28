@@ -1,0 +1,25 @@
+[package]
+name = "kdzextractor-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "GPL-3.0-or-later"
+description = "Standalone, dependency-free LG KDZ/DZ firmware tools"
+repository = "https://github.com/v0x3lsy/Kdzextractor"
+
+[lib]
+name = "kdzextractor_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kdzextractor"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
