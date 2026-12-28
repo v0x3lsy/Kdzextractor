@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::cli::{has_help, parse_options, OptSpec};
@@ -35,13 +36,32 @@ pub fn run(args: &[String]) -> Result<()> {
         return Err(Error::Usage("unexpected extra positional argument".into()));
     }
 
-    let data = fs::read(Path::new(path)).map_err(|err| {
+    const WINDOW: u64 = 8 * 1024 * 1024;
+    let read_error = |err: std::io::Error| {
         Error::Io(std::io::Error::new(
             err.kind(),
             format!("failed reading image {path}: {err}"),
         ))
-    })?;
-    let gpt = parse_gpt(&data).map_err(|err| Error::Format(err.0))?;
+    };
+    let mut file = File::open(Path::new(path)).map_err(read_error)?;
+    let file_len = file.metadata().map_err(read_error)?.len();
+
+    let mut head = vec![0u8; file_len.min(WINDOW) as usize];
+    file.read_exact(&mut head).map_err(read_error)?;
+    let gpt = match parse_gpt(&head) {
+        Ok(gpt) => gpt,
+        Err(head_err) => {
+            if file_len <= WINDOW {
+                return Err(Error::Format(head_err.0));
+            }
+            let tail_len = WINDOW as usize;
+            let mut tail = vec![0u8; tail_len];
+            file.seek(SeekFrom::Start(file_len - WINDOW))
+                .map_err(read_error)?;
+            file.read_exact(&mut tail).map_err(read_error)?;
+            parse_gpt(&tail).map_err(|_| Error::Format(head_err.0))?
+        }
+    };
     print!("{}", gpt.display());
     Ok(())
 }

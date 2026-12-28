@@ -466,6 +466,45 @@ fn dz_roundtrip_and_extraction() {
     assert_eq!(image[80 * 512], 0);
 }
 
+#[test]
+fn dz_unset_checksums_are_skipped() {
+    let dir = TestDir::new("dz-zero");
+    let _ = setup_dz_fixture(&dir.path);
+    let chunk_path = dir.path.join("chunks").join("boot_34.bin.chunk");
+    let raw = fs::read(&chunk_path).unwrap();
+    let mut header = ChunkHeader::parse(&raw[..DZ_CHUNK_SIZE]).unwrap();
+    header.crc32 = 0;
+    header.md5 = [0u8; 16];
+    let mut patched = header.to_bytes().unwrap();
+    patched.extend_from_slice(&raw[DZ_CHUNK_SIZE..]);
+    fs::write(&chunk_path, patched).unwrap();
+
+    let dz_path = dir.path.join("zero.dz");
+    run(&[
+        "mkdz",
+        "-f",
+        &path_str(&dz_path),
+        "-m",
+        "-d",
+        &path_str(&dir.path.join("chunks")),
+    ]);
+    let listing = run(&["undz", "-f", &path_str(&dz_path), "-l"]);
+    assert!(listing.contains("boot_34.bin"));
+
+    let out = dir.path.join("out");
+    run(&[
+        "undz",
+        "-f",
+        &path_str(&dz_path),
+        "-c",
+        "-d",
+        &path_str(&out),
+    ]);
+    let boot = fs::read(out.join("boot_34.bin")).unwrap();
+    assert_eq!(boot[0], 1);
+    assert_eq!(boot[512], 2);
+}
+
 fn write_ext4_fixture(path: &Path) {
     const BLOCK_SIZE: usize = 4096;
     const TOTAL_BLOCKS: usize = 64;

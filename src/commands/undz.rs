@@ -426,22 +426,26 @@ impl UndzFile {
             output.extend_from_slice(block);
             Ok(())
         })?;
-        let crc = crc32(&output);
-        if crc != chunk.crc32 {
-            return Err(Error::Data(format!(
-                "CRC32 of data doesn't match header ({crc:08X} vs {:08X})",
-                chunk.crc32
-            )));
+        if chunk.crc32 != 0 {
+            let crc = crc32(&output);
+            if crc != chunk.crc32 {
+                return Err(Error::Data(format!(
+                    "CRC32 of data doesn't match header ({crc:08X} vs {:08X})",
+                    chunk.crc32
+                )));
+            }
         }
-        let mut md5 = Md5::new();
-        md5.update(&output);
-        let digest = md5.finalize();
-        if digest != chunk.md5 {
-            return Err(Error::Data(format!(
-                "MD5 of data doesn't match header ({} vs {})",
-                hex(&digest),
-                hex(&chunk.md5)
-            )));
+        if chunk.md5 != [0u8; 16] {
+            let mut md5 = Md5::new();
+            md5.update(&output);
+            let digest = md5.finalize();
+            if digest != chunk.md5 {
+                return Err(Error::Data(format!(
+                    "MD5 of data doesn't match header ({} vs {})",
+                    hex(&digest),
+                    hex(&chunk.md5)
+                )));
+            }
         }
         Ok(output)
     }

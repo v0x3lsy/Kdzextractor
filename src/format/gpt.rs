@@ -192,25 +192,29 @@ pub fn parse_gpt(data: &[u8]) -> Result<Gpt, NoGpt> {
         return Err(NoGpt("Error: GPT entry size is too small".into()));
     }
 
-    let entry_offset_bytes = if header.my_lba == 1 {
-        header
-            .entry_start
+    let entries_len = (header.entry_count as u64)
+        .checked_mul(header.entry_size as u64)
+        .ok_or_else(|| NoGpt("Error: GPT entry table size overflow".into()))?;
+    let entry_offset_bytes: i128 = if header.my_lba == 1 {
+        i128::from(header.entry_start)
             .checked_shl(shift_lba)
             .ok_or_else(|| NoGpt("Error: GPT entry table address overflow".into()))?
     } else {
-        let relative = header
-            .entry_start
-            .checked_sub(header.my_lba + 1)
+        let relative = i128::from(header.entry_start)
+            .checked_sub(i128::from(header.my_lba) + 1)
             .ok_or_else(|| NoGpt("Error: invalid backup GPT entry table location".into()))?;
         relative
             .checked_shl(shift_lba)
             .ok_or_else(|| NoGpt("Error: GPT entry table address overflow".into()))?
     };
-
-    let entries_len = (header.entry_count as u64)
-        .checked_mul(header.entry_size as u64)
-        .ok_or_else(|| NoGpt("Error: GPT entry table size overflow".into()))?;
-    let entries_start = usize::try_from(entry_offset_bytes)
+    let entries_offset = if header.my_lba == 1 {
+        entry_offset_bytes
+    } else {
+        (data.len() as i128)
+            .checked_add(entry_offset_bytes)
+            .ok_or_else(|| NoGpt("Error: GPT entry table address overflow".into()))?
+    };
+    let entries_start = usize::try_from(entries_offset)
         .map_err(|_| NoGpt("Error: GPT entry table address out of range".into()))?;
     let entries_len_usize = usize::try_from(entries_len)
         .map_err(|_| NoGpt("Error: GPT entry table size out of range".into()))?;
